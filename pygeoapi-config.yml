@@ -1,0 +1,201 @@
+server:
+  bind:
+    host: 0.0.0.0
+    port: 5000
+  url: http://localhost:5000
+  mimetype: application/json; charset=UTF-8
+  encoding: utf-8
+  gzip: true
+  languages:
+  - en-US
+  cors: true
+  pretty_print: true
+  limit: 1000
+  manager:
+    name: TinyDB
+    connection: /tmp/pygeoapi-process-manager.db
+  limits:
+    default_items: 500
+    max_items: 5000
+logging:
+  level: INFO
+  logfile: stdout
+metadata:
+  identification:
+    title: Ruahine Predator & Ecosystem rHEALPix OGC API
+    description: OGC API - Features service over ClickHouse tables indexed with rHEALPix
+      DGGS
+    terms_of_service: https://creativecommons.org/licenses/by/4.0/
+    url: http://localhost:5000
+    keywords:
+    - rHEALPix
+    - DGGS
+    - ClickHouse
+    - predator control
+    - ecosystems
+  license:
+    name: CC BY 4.0
+    url: https://creativecommons.org/licenses/by/4.0/
+  provider:
+    name: Ruahine Conservation Spatial Pipeline
+    url: http://localhost:5000
+  contact:
+    name: Ruahine Conservation Spatial Pipeline
+    position: Geospatial Data Maintainer
+    address: Palmerston North
+    city: Palmerston North
+    stateorprovince: Manawatu-Wanganui
+    postalcode: '4410'
+    country: New Zealand
+    phone: +64-000-000-000
+    fax: +64-000-000-000
+    email: spatial@example.org
+    url: http://localhost:5000
+    hours: Mon-Fri 09:00-17:00
+    instructions: Contact via spatial pipeline maintainer
+    role: pointOfContact
+resources:
+  traps:
+    type: collection
+    title: Predator Traps
+    description: Predator trap locations and attributes indexed by rHEALPix
+    keywords:
+    - traps
+    - predator
+    - rHEALPix
+    extents:
+      spatial:
+        bbox:
+        - 175.92
+        - -40.14
+        - 176.16
+        - -39.9
+        crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
+    providers:
+    - type: feature
+      name: clickhouse_provider.ClickHouseProvider
+      data:
+        host: localhost
+        port: 8123
+        database: dggs_project
+        table: traps
+        id_field: trap_id
+        rhealpix_field: rhealpix
+        geometry_mode: point
+      id_field: trap_id
+      geometry_mode: point
+  stoat-cover:
+    type: collection
+    title: Stoat Trap Coverage
+    description: Stoat coverage cells indexed by rHEALPix
+    keywords:
+    - stoat
+    - coverage
+    - rHEALPix
+    extents:
+      spatial:
+        bbox:
+        - 175.92
+        - -40.14
+        - 176.16
+        - -39.9
+        crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
+    providers:
+    - type: feature
+      name: clickhouse_provider.ClickHouseProvider
+      data:
+        host: localhost
+        port: 8123
+        database: dggs_project
+        table: stoat_cover
+        id_field: trap_id
+        rhealpix_field: rhealpix
+        geometry_mode: point
+      id_field: rhealpix
+      geometry_mode: point
+  ferret-cover:
+    type: collection
+    title: Ferret Trap Coverage
+    description: Ferret coverage cells indexed by rHEALPix
+    keywords:
+    - ferret
+    - coverage
+    - rHEALPix
+    extents:
+      spatial:
+        bbox:
+        - 175.92
+        - -40.14
+        - 176.16
+        - -39.9
+        crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
+    providers:
+    - type: feature
+      name: clickhouse_provider.ClickHouseProvider
+      data:
+        host: localhost
+        port: 8123
+        database: dggs_project
+        table: ferret_cover
+        id_field: trap_id
+        rhealpix_field: rhealpix
+        geometry_mode: point
+      id_field: rhealpix
+      geometry_mode: point
+  basic-ecosystems:
+    type: collection
+    title: Basic Ecosystems
+    description: Ecosystem classifications indexed by rHEALPix
+    keywords:
+    - ecosystems
+    - rHEALPix
+    extents:
+      spatial:
+        bbox:
+        - 175.94
+        - -40.11
+        - 176.19
+        - -39.92
+        crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
+    providers:
+    - type: feature
+      name: clickhouse_provider.ClickHouseProvider
+      data:
+        host: localhost
+        port: 8123
+        database: dggs_project
+        table: basic_ecosystems
+        id_field: rhealpix
+        rhealpix_field: rhealpix
+        geometry_mode: polygon
+      id_field: rhealpix
+      geometry_mode: polygon
+  pasture-buffer-1500m:
+    type: collection
+    title: Pasture 1.5km Buffer
+    description: Pasture 1.5 km buffer cells indexed by rHEALPix
+    keywords:
+    - pasture
+    - buffer
+    - rHEALPix
+    extents:
+      spatial:
+        bbox:
+        - 175.92
+        - -40.13
+        - 176.21
+        - -39.93
+        crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
+    providers:
+    - type: feature
+      name: clickhouse_provider.ClickHouseProvider
+      data:
+        host: localhost
+        port: 8123
+        database: dggs_project
+        table: pasture+1.5km_buffer
+        id_field: rhealpix
+        rhealpix_field: rhealpix
+        geometry_mode: polygon
+      id_field: rhealpix
+      geometry_mode: polygon

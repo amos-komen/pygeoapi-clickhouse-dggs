@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>rHEALPix OGC API Multi-Layer Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+    #controls { padding: 8px 12px; background: #f4f6f8; border-bottom: 1px solid #d0d7de; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .layer-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; background: #ffffff; border: 1px solid #d0d7de; border-radius: 4px; font-size: 13px; }
+    .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,0.25); }
+    #main { flex: 1; display: flex; min-height: 0; }
+    #map { flex: 1; }
+    #sidebar { width: 280px; border-left: 1px solid #d0d7de; background: #fafbfc; padding: 10px; overflow-y: auto; font-size: 13px; }
+    .layer-stat { padding: 6px 8px; margin-bottom: 6px; background: #ffffff; border: 1px solid #e1e4e8; border-radius: 4px; }
+    input, button { padding: 5px 8px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <div id="layerToggles" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
+    <label>CQL filter:
+      <input id="cqlFilter" type="text" placeholder="e.g. trap_type='A24'" size="24" />
+    </label>
+    <label><input id="useBbox" type="checkbox" checked /> Map BBOX</label>
+    <label>Limit/layer: <input id="limit" type="number" value="500" min="1" max="5000" style="width: 72px;" /></label>
+    <button id="loadBtn" type="button">Load Active Layers</button>
+    <button id="clearBtn" type="button">Clear Map</button>
+  </div>
+
+  <div id="main">
+    <div id="map"></div>
+    <aside id="sidebar">
+      <strong>Active Layers</strong>
+      <div id="stats" style="margin-top:8px;"></div>
+    </aside>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_BASE = "http://localhost:5000";
+
+    const COLLECTIONS = [
+      { id: "traps", label: "traps", color: "#d92b2b", fillColor: "#ff6b6b", checked: true },
+      { id: "stoat-cover", label: "stoat-cover", color: "#7b2cbf", fillColor: "#b565f2", checked: false },
+      { id: "ferret-cover", label: "ferret-cover", color: "#b5651d", fillColor: "#e09f3e", checked: false },
+      { id: "basic-ecosystems", label: "basic-ecosystems", color: "#1b7f3b", fillColor: "#40c057", checked: false },
+      { id: "pasture-buffer-1500m", label: "pasture-buffer-1500m", color: "#1864ab", fillColor: "#4dabf7", checked: false }
+    ];
+
+    const map = L.map("map").setView([-40.0, 175.9], 10);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const leafletLayers = {};
+    const overlayControl = L.control.layers(null, leafletLayers, { collapsed: false }).addTo(map);
+
+    const togglesContainer = document.getElementById("layerToggles");
+    COLLECTIONS.forEach((col) => {
+      const group = L.featureGroup();
+      leafletLayers[col.label] = group;
+      if (col.checked) group.addTo(map);
+      overlayControl.addOverlay(group, col.label);
+
+      const label = document.createElement("label");
+      label.className = "layer-chip";
+      label.innerHTML = `
+        <input type="checkbox" data-col="${col.id}" ${col.checked ? "checked" : ""} />
+        <span class="swatch" style="background:${col.fillColor}; border-color:${col.color};"></span>
+        <span>${col.label}</span>
+      `;
+      togglesContainer.appendChild(label);
+    });
+
+    function styleForCollection(colCfg, feature) {
+      const geomType = feature.geometry && feature.geometry.type;
+      if (geomType === "Polygon" || geomType === "MultiPolygon") {
+        return {
+          color: colCfg.color,
+          weight: 1.5,
+          opacity: 0.9,
+          fillColor: colCfg.fillColor,
+          fillOpacity: 0.28
+        };
+      }
+      return {
+        radius: 5,
+        color: "#ffffff",
+        weight: 1.2,
+        opacity: 1,
+        fillColor: colCfg.color,
+        fillOpacity: 0.9
+      };
+    }
+
+    function bindPopup(colId, feature, layer) {
+      const props = Object.entries(feature.properties || {})
+        .slice(0, 10)
+        .map(([k, v]) => `<b>${k}</b>: ${v}`)
+        .join("<br>");
+      layer.bindPopup(`<div><b>Collection</b>: ${colId}<br>${props || feature.id || "Feature"}</div>`);
+    }
+
+    async function fetchCollection(colCfg, baseParams) {
+      const params = new URLSearchParams(baseParams);
+      const url = `${API_BASE}/collections/${encodeURIComponent(colCfg.id)}/items?${params.toString()}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`${colCfg.id}: HTTP ${resp.status}`);
+      return resp.json();
+    }
+
+    const layerOffset = {};
+function getOffset(id) { return layerOffset[id] || 0; }
+
+async function loadCollectionPage(colCfg, targetOffset) {
+  const lim = Math.max(1, Math.min(5000, parseInt(document.getElementById("limit").value || "5000", 10)));
+  const filterVal = document.getElementById("cqlFilter").value.trim();
+  const useBbox = document.getElementById("useBbox").checked;
+  const params = new URLSearchParams({ limit: String(lim), offset: String(Math.max(0, targetOffset)) });
+  if (useBbox) {
+    const b = map.getBounds();
+    params.set("bbox", `${b.getWest().toFixed(5)},${b.getSouth().toFixed(5)},${b.getEast().toFixed(5)},${b.getNorth().toFixed(5)}`);
+  }
+  if (filterVal) { params.set("filter", filterVal); params.set("filter-lang", "cql-text"); }
+  const url = `${API_BASE}/collections/${encodeURIComponent(colCfg.id)}/items?${params.toString()}`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`${colCfg.id}: HTTP ${resp.status}`);
+  const data = await resp.json();
+  const group = leafletLayers[colCfg.label];
+  group.clearLayers();
+  if (!map.hasLayer(group)) group.addTo(map);
+  group.addLayer(L.geoJSON(data, {
+    pointToLayer: (f, latlng) => L.circleMarker(latlng, styleForCollection(colCfg, f)),
+    style: (f) => styleForCollection(colCfg, f),
+    onEachFeature: (f, l) => bindPopup(colCfg.id, f, l)
+  }));
+  layerOffset[colCfg.id] = Math.max(0, targetOffset);
+  return { colCfg, lim, offset: layerOffset[colCfg.id], matched: data.numberMatched ?? null, shown: (data.features || []).length };
+}
+
+function renderLayerCard(statsEl, item, errMsg) {
+  const div = document.createElement("div");
+  div.className = "layer-stat";
+  if (errMsg) {
+    div.innerHTML = `<div><b>${item.colCfg.label}</b></div><div style="color:#c92a2a;">Error: ${errMsg}</div>`;
+    statsEl.appendChild(div);
+    return;
+  }
+  const { colCfg, lim, offset, matched, shown } = item;
+  const hasPrev = offset > 0;
+  const hasNext = matched !== null ? (offset + shown) < matched : shown === lim;
+  const rangeStr = shown > 0 ? `${offset + 1}–${offset + shown}` : "0";
+  div.innerHTML = `
+    <div><span class="swatch" style="background:${colCfg.fillColor};border-color:${colCfg.color};"></span> <b>${colCfg.label}</b></div>
+    <div>Matched: ${matched ?? "?"} | Shown: ${shown} (${rangeStr})</div>
+    <div class="pager-row">
+      <button type="button" class="pager-btn" data-dir="prev" data-col="${colCfg.id}" ${hasPrev ? "" : "disabled"}>Prev</button>
+      <button type="button" class="pager-btn" data-dir="next" data-col="${colCfg.id}" ${hasNext ? "" : "disabled"}>Next</button>
+    </div>`;
+  statsEl.appendChild(div);
+}
+
+function bindPagerButtons(statsEl) {
+  statsEl.querySelectorAll(".pager-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const colCfg = COLLECTIONS.find((c) => c.id === btn.dataset.col);
+      if (!colCfg) return;
+      const lim = Math.max(1, Math.min(5000, parseInt(document.getElementById("limit").value || "5000", 10)));
+      const nextOff = btn.dataset.dir === "next" ? getOffset(colCfg.id) + lim : Math.max(0, getOffset(colCfg.id) - lim);
+      try {
+        const res = await loadCollectionPage(colCfg, nextOff);
+        await loadActiveLayers(false);
+        void res;
+      } catch (e) { alert(e.message); }
+    });
+  });
+}
+
+async function loadActiveLayers(resetOffset = true) {
+  const selectedCols = Array.from(document.querySelectorAll('#layerToggles input[type="checkbox"]:checked'))
+    .map((cb) => COLLECTIONS.find((c) => c.id === cb.dataset.col)).filter(Boolean);
+  const statsEl = document.getElementById("stats");
+  if (!selectedCols.length) { statsEl.innerHTML = `<div class="layer-stat">No collections selected.</div>`; return; }
+  statsEl.innerHTML = `<div class="layer-stat">Loading ${selectedCols.length} layer(s)...</div>`;
+  const results = await Promise.allSettled(selectedCols.map((c) => loadCollectionPage(c, resetOffset ? 0 : getOffset(c.id))));
+  statsEl.innerHTML = "";
+  results.forEach((r, idx) => {
+    const colCfg = selectedCols[idx];
+    if (r.status === "fulfilled") renderLayerCard(statsEl, r.value, null);
+    else renderLayerCard(statsEl, { colCfg }, r.reason.message);
+  });
+  bindPagerButtons(statsEl);
+}
+
+document.getElementById("loadBtn").addEventListener("click", () => loadActiveLayers(true));
+document.getElementById("clearBtn").addEventListener("click", clearAllLayers);
+loadActiveLayers(true);
+  </script>
+</body>
+</html>
