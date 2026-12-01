@@ -11,7 +11,7 @@ server:
   cors: true
   pretty_print: true
   limit: 1000
-  manager:
+    manager:
     name: TinyDB
     connection: /tmp/pygeoapi-process-manager.db
   limits:
@@ -40,16 +40,16 @@ metadata:
     name: Ruahine Conservation Spatial Pipeline
     url: http://localhost:5000
   contact:
-    name: Ruahine Conservation Spatial Pipeline
-    position: Geospatial Data Maintainer
+    name: Ruahine Conservation
+    position: 
     address: Palmerston North
     city: Palmerston North
     stateorprovince: Manawatu-Wanganui
-    postalcode: '4410'
+    postalcode: '4414'
     country: New Zealand
     phone: +64-000-000-000
     fax: +64-000-000-000
-    email: spatial@example.org
+    email: 
     url: http://localhost:5000
     hours: Mon-Fri 09:00-17:00
     instructions: Contact via spatial pipeline maintainer
